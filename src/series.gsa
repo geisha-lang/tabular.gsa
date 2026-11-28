@@ -9,41 +9,71 @@ pub data Series {
     },
 }
 
-pub def nanVal(): Float = 0.0 / 0.0
+pub verified def nanVal(): Float = 0.0 / 0.0
 
-pub def isNan(x: Float): Bool = !(x == x)
+pub verified def isNan(x: Float): Bool = !(x == x)
 
-pub def absF(x: Float): Float = if (x < 0.0) 0.0 - x else x
+pub verified def absF(x: Float): Float = if (x < 0.0) 0.0 - x else x
 
-pub def seriesNew(n: Int, fill: Float): Series =
-    MkSeries { len: n, values: arrayNew(n, fill) }
+pub verified def seriesNew(n: Int, fill: Float): Series
+    requires n >= 0
+    ensures s -> s.len == n && s.len >= 0
+= MkSeries { len: n, values: arrayNew(n, fill) }
 
-pub def seriesFromArray(arr: MutArray Float, n: Int): Series =
-    MkSeries { len: n, values: arr }
+pub verified def seriesFromArray(arr: MutArray Float, n: Int): Series
+    requires n >= 0 && n <= arrayLen(arr)
+    ensures s -> s.len == n && s.len >= 0
+= MkSeries { len: n, values: arr }
 
-pub def seriesLen(s: Series): Int = s.len
+pub verified def seriesLen(s: Series): Int
+    ensures r -> r == s.len
+= s.len
 
-pub def seriesGet(s: Series, i: Int): Float = arrayGet(s.values, i)
+verified def arrGetFloat(arr: MutArray Float, i: Int): Float =
+    if (i >= 0 && i < arrayLen(arr)) arrayGet(arr, i) else nanVal()
 
-pub def seriesSet(s: Series, i: Int, v: Float): Void = arraySet(s.values, i, v)
+pub verified def seriesGet(s: Series, i: Int): Float
+    requires i >= 0 && i < s.len
+= arrGetFloat(s.values, i)
 
-pub def seriesValidCount(s: Series): Int = {
+verified def arrSetFloat(arr: MutArray Float, i: Int, v: Float): Void =
+    if (i >= 0 && i < arrayLen(arr)) arraySet(arr, i, v) else ()
+
+pub verified def seriesSet(s: Series, i: Int, v: Float): Void
+    requires i >= 0 && i < s.len
+= arrSetFloat(s.values, i, v)
+
+verified def seriesValidCountArr(arr: MutArray Float, rawLen: Int): Int
+    ensures r -> r >= 0
+= {
+    let cap = arrayLen(arr);
+    let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
     let cnt = cellNew(0);
     let i = cellNew(0);
-    while (cellGet(i) < s.len) {
-        let v = arrayGet(s.values, cellGet(i));
+    while (cellGet(i) < n)
+        invariant 0 <= cellGet(i) && cellGet(i) <= n && 0 <= cellGet(cnt) && cellGet(cnt) <= cellGet(i)
+    {
+        let v = arrayGet(arr, cellGet(i));
         if (!isNan(v)) cellSet(cnt, cellGet(cnt) + 1) else ();
         cellSet(i, cellGet(i) + 1)
     };
     cellGet(cnt)
 }
 
-pub def seriesSum(s: Series): Float = {
+pub verified def seriesValidCount(s: Series): Int
+    ensures r -> r >= 0
+= seriesValidCountArr(s.values, s.len)
+
+verified def seriesSumArr(arr: MutArray Float, rawLen: Int): Float = {
+    let cap = arrayLen(arr);
+    let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
     let acc = cellNew(0.0);
     let cnt = cellNew(0);
     let i = cellNew(0);
-    while (cellGet(i) < s.len) {
-        let v = arrayGet(s.values, cellGet(i));
+    while (cellGet(i) < n)
+        invariant 0 <= cellGet(i) && cellGet(i) <= n && 0 <= cellGet(cnt) && cellGet(cnt) <= cellGet(i)
+    {
+        let v = arrayGet(arr, cellGet(i));
         if (!isNan(v)) {
             cellSet(acc, cellGet(acc) + v);
             cellSet(cnt, cellGet(cnt) + 1)
@@ -53,12 +83,18 @@ pub def seriesSum(s: Series): Float = {
     if (cellGet(cnt) == 0) nanVal() else cellGet(acc)
 }
 
-pub def seriesMean(s: Series): Float = {
+pub verified def seriesSum(s: Series): Float = seriesSumArr(s.values, s.len)
+
+verified def seriesMeanArr(arr: MutArray Float, rawLen: Int): Float = {
+    let cap = arrayLen(arr);
+    let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
     let acc = cellNew(0.0);
     let cnt = cellNew(0);
     let i = cellNew(0);
-    while (cellGet(i) < s.len) {
-        let v = arrayGet(s.values, cellGet(i));
+    while (cellGet(i) < n)
+        invariant 0 <= cellGet(i) && cellGet(i) <= n && 0 <= cellGet(cnt) && cellGet(cnt) <= cellGet(i)
+    {
+        let v = arrayGet(arr, cellGet(i));
         if (!isNan(v)) {
             cellSet(acc, cellGet(acc) + v);
             cellSet(cnt, cellGet(cnt) + 1)
@@ -68,16 +104,21 @@ pub def seriesMean(s: Series): Float = {
     if (cellGet(cnt) == 0) nanVal() else cellGet(acc) / intToFloat(cellGet(cnt))
 }
 
-// Sample standard deviation (ddof = 1 when ddof1 is true, else population ddof = 0).
-pub def seriesStd(s: Series, ddof1: Bool): Float = {
-    let mu = seriesMean(s);
+pub verified def seriesMean(s: Series): Float = seriesMeanArr(s.values, s.len)
+
+verified def seriesStdArr(arr: MutArray Float, rawLen: Int, ddof1: Bool): Float = {
+    let cap = arrayLen(arr);
+    let nLen = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
+    let mu = seriesMeanArr(arr, nLen);
     if (isNan(mu)) nanVal()
     else {
         let ss = cellNew(0.0);
         let cnt = cellNew(0);
         let i = cellNew(0);
-        while (cellGet(i) < s.len) {
-            let v = arrayGet(s.values, cellGet(i));
+        while (cellGet(i) < nLen)
+            invariant 0 <= cellGet(i) && cellGet(i) <= nLen && 0 <= cellGet(cnt) && cellGet(cnt) <= cellGet(i)
+        {
+            let v = arrayGet(arr, cellGet(i));
             if (!isNan(v)) {
                 let d = v - mu;
                 cellSet(ss, cellGet(ss) + d * d);
@@ -91,102 +132,151 @@ pub def seriesStd(s: Series, ddof1: Bool): Float = {
     }
 }
 
-pub def seriesMin(s: Series): Float = {
+// Sample standard deviation (ddof = 1 when ddof1 is true, else population ddof = 0).
+pub verified def seriesStd(s: Series, ddof1: Bool): Float = seriesStdArr(s.values, s.len, ddof1)
+
+verified def seriesMinArr(arr: MutArray Float, rawLen: Int): Float = {
+    let cap = arrayLen(arr);
+    let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
     let has = cellNew(false);
     let best = cellNew(0.0);
     let i = cellNew(0);
-    while (cellGet(i) < s.len) {
-        let v = arrayGet(s.values, cellGet(i));
+    while (cellGet(i) < n)
+        invariant 0 <= cellGet(i) && cellGet(i) <= n
+    {
+        let idx = cellGet(i);
+        let v = arrayGet(arr, idx);
         if (!isNan(v)) {
-            if (!cellGet(has) || v < cellGet(best)) {
+            let take = if (!cellGet(has)) true else v < cellGet(best);
+            if (take) {
                 cellSet(best, v);
                 cellSet(has, true)
             } else ()
         } else ();
-        cellSet(i, cellGet(i) + 1)
+        cellSet(i, idx + 1)
     };
     if (cellGet(has)) cellGet(best) else nanVal()
 }
 
-pub def seriesMax(s: Series): Float = {
+pub verified def seriesMin(s: Series): Float = seriesMinArr(s.values, s.len)
+
+verified def seriesMaxArr(arr: MutArray Float, rawLen: Int): Float = {
+    let cap = arrayLen(arr);
+    let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
     let has = cellNew(false);
     let best = cellNew(0.0);
     let i = cellNew(0);
-    while (cellGet(i) < s.len) {
-        let v = arrayGet(s.values, cellGet(i));
+    while (cellGet(i) < n)
+        invariant 0 <= cellGet(i) && cellGet(i) <= n
+    {
+        let idx = cellGet(i);
+        let v = arrayGet(arr, idx);
         if (!isNan(v)) {
-            if (!cellGet(has) || v > cellGet(best)) {
+            let take = if (!cellGet(has)) true else v > cellGet(best);
+            if (take) {
                 cellSet(best, v);
                 cellSet(has, true)
             } else ()
         } else ();
-        cellSet(i, cellGet(i) + 1)
+        cellSet(i, idx + 1)
     };
     if (cellGet(has)) cellGet(best) else nanVal()
 }
+
+pub verified def seriesMax(s: Series): Float = seriesMaxArr(s.values, s.len)
 
 // In-place merge sort for Float array slice [0..n).
-def sortFloats(arr: MutArray Float, n: Int): Void = {
+verified def mergeRange(
+    arr: MutArray Float,
+    tmp: MutArray Float,
+    mid: Int,
+    right: Int,
+    ci: Int,
+    cj: Int,
+    ck: Int
+): Void
+    requires 0 <= ci && ci <= mid && mid <= cj && cj <= right
+        && 0 <= ck && ck <= right
+        && right <= arrayLen(arr) && right <= arrayLen(tmp)
+        && (right - ck) == (mid - ci) + (right - cj)
+= if (ck >= right) ()
+  else if (ci >= mid) {
+      arraySet(tmp, ck, arrayGet(arr, cj));
+      mergeRange(arr, tmp, mid, right, ci, cj + 1, ck + 1)
+  } else if (cj >= right) {
+      arraySet(tmp, ck, arrayGet(arr, ci));
+      mergeRange(arr, tmp, mid, right, ci + 1, cj, ck + 1)
+  } else {
+      let a = arrayGet(arr, ci);
+      let b = arrayGet(arr, cj);
+      if (a <= b) {
+          arraySet(tmp, ck, a);
+          mergeRange(arr, tmp, mid, right, ci + 1, cj, ck + 1)
+      } else {
+          arraySet(tmp, ck, b);
+          mergeRange(arr, tmp, mid, right, ci, cj + 1, ck + 1)
+      }
+  }
+
+verified def sortFloats(arr: MutArray Float, n: Int): Void
+    requires 0 <= n && n <= arrayLen(arr)
+= {
     if (n <= 1) ()
     else {
         let tmp = arrayNew(n, 0.0);
         let width = cellNew(1);
-        while (cellGet(width) < n) {
+        while (cellGet(width) < n)
+            invariant cellGet(width) >= 1 && arrayLen(tmp) == n && arrayLen(arr) >= n
+        {
             let w = cellGet(width);
             let left = cellNew(0);
-            while (cellGet(left) < n) {
+            while (cellGet(left) < n)
+                invariant cellGet(left) >= 0 && arrayLen(tmp) == n && arrayLen(arr) >= n
+            {
                 let l = cellGet(left);
-                let mid = if (l + w < n) l + w else n;
-                let right = if (l + 2 * w < n) l + 2 * w else n;
-                let i = cellNew(l);
-                let j = cellNew(mid);
-                let k = cellNew(l);
-                while (cellGet(i) < mid && cellGet(j) < right) {
-                    let a = arrayGet(arr, cellGet(i));
-                    let b = arrayGet(arr, cellGet(j));
-                    if (a <= b) {
-                        arraySet(tmp, cellGet(k), a);
-                        cellSet(i, cellGet(i) + 1)
-                    } else {
-                        arraySet(tmp, cellGet(k), b);
-                        cellSet(j, cellGet(j) + 1)
-                    };
-                    cellSet(k, cellGet(k) + 1)
-                };
-                while (cellGet(i) < mid) {
-                    arraySet(tmp, cellGet(k), arrayGet(arr, cellGet(i)));
-                    cellSet(i, cellGet(i) + 1);
-                    cellSet(k, cellGet(k) + 1)
-                };
-                while (cellGet(j) < right) {
-                    arraySet(tmp, cellGet(k), arrayGet(arr, cellGet(j)));
-                    cellSet(j, cellGet(j) + 1);
-                    cellSet(k, cellGet(k) + 1)
-                };
+                let mid = if (w < n - l) l + w else n;
+                let right = if (w < n - mid) mid + w else n;
+                mergeRange(arr, tmp, mid, right, l, mid, l);
                 let c = cellNew(l);
-                while (cellGet(c) < right) {
-                    arraySet(arr, cellGet(c), arrayGet(tmp, cellGet(c)));
-                    cellSet(c, cellGet(c) + 1)
+                while (cellGet(c) < right)
+                    invariant l <= cellGet(c) && cellGet(c) <= right && arrayLen(tmp) == n && arrayLen(arr) >= n
+                {
+                    let cc = cellGet(c);
+                    arraySet(arr, cc, arrayGet(tmp, cc));
+                    cellSet(c, cc + 1)
                 };
-                cellSet(left, l + 2 * w)
+                let nextLeft = if (w > n - mid) n else mid + w;
+                cellSet(left, nextLeft)
             };
-            cellSet(width, w * 2)
+            let nextW = if (w > n - w) n else w * 2;
+            cellSet(width, nextW)
         }
     }
 }
 
-// Linear-interpolated quantile q in [0, 1].
-pub def seriesQuantile(s: Series, q: Float): Float = {
-    let valid = arrayNew(s.len, 0.0);
+verified def quantileInterpArr(valid: MutArray Float, lo: Int, hi: Int, frac: Float): Float =
+    if (lo >= 0 && lo < arrayLen(valid) && hi >= 0 && hi < arrayLen(valid))
+        arrayGet(valid, lo) * (1.0 - frac) + arrayGet(valid, hi) * frac
+    else nanVal()
+
+verified def seriesQuantileArr(arr: MutArray Float, rawLen: Int, q: Float): Float = {
+    let cap = arrayLen(arr);
+    let len = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
+    let valid = arrayNew(len, 0.0);
     let cnt = cellNew(0);
     let i = cellNew(0);
-    while (cellGet(i) < s.len) {
-        let v = arrayGet(s.values, cellGet(i));
+    while (cellGet(i) < len)
+        invariant 0 <= cellGet(i) && cellGet(i) <= len
+            && 0 <= cellGet(cnt) && cellGet(cnt) <= cellGet(i)
+            && arrayLen(valid) == len
+    {
+        let idx = cellGet(i);
+        let v = arrayGet(arr, idx);
         if (!isNan(v)) {
             arraySet(valid, cellGet(cnt), v);
             cellSet(cnt, cellGet(cnt) + 1)
         } else ();
-        cellSet(i, cellGet(i) + 1)
+        cellSet(i, idx + 1)
     };
     let n = cellGet(cnt);
     if (n == 0) nanVal()
@@ -195,25 +285,82 @@ pub def seriesQuantile(s: Series, q: Float): Float = {
         sortFloats(valid, n);
         let qc = if (q < 0.0) 0.0 else if (q > 1.0) 1.0 else q;
         let pos = qc * intToFloat(n - 1);
-        let lo = floatToInt(pos);
+        let rawLo = floatToInt(pos);
+        let lo = if (rawLo < 0) 0 else if (rawLo >= n) n - 1 else rawLo;
         let hi = if (lo + 1 < n) lo + 1 else n - 1;
         let frac = pos - intToFloat(lo);
-        arrayGet(valid, lo) * (1.0 - frac) + arrayGet(valid, hi) * frac
+        quantileInterpArr(valid, lo, hi, frac)
     }
 }
 
-pub def seriesMedian(s: Series): Float = seriesQuantile(s, 0.5)
+// Linear-interpolated quantile q in [0, 1].
+pub verified def seriesQuantile(s: Series, q: Float): Float =
+    seriesQuantileArr(s.values, s.len, q)
 
-// Fractional average-tie rank scaled to (0, 1] (NaN stays NaN).
-pub def seriesRank(s: Series): Series = {
-    let out = arrayNew(s.len, nanVal());
-    let idxArr = arrayNew(s.len, 0);
-    let valArr = arrayNew(s.len, 0.0);
+pub verified def seriesMedian(s: Series): Float = seriesQuantile(s, 0.5)
+
+verified def mergeRankRange(
+    valArr: MutArray Float,
+    idxArr: MutArray Int,
+    tmpV: MutArray Float,
+    tmpI: MutArray Int,
+    mid: Int,
+    right: Int,
+    cp: Int,
+    cq: Int,
+    ck: Int
+): Void
+    requires 0 <= cp && cp <= mid && mid <= cq && cq <= right
+        && 0 <= ck && ck <= right
+        && right <= arrayLen(valArr) && right <= arrayLen(idxArr)
+        && right <= arrayLen(tmpV) && right <= arrayLen(tmpI)
+        && (right - ck) == (mid - cp) + (right - cq)
+= if (ck >= right) ()
+  else if (cp >= mid) {
+      arraySet(tmpV, ck, arrayGet(valArr, cq));
+      arraySet(tmpI, ck, arrayGet(idxArr, cq));
+      mergeRankRange(valArr, idxArr, tmpV, tmpI, mid, right, cp, cq + 1, ck + 1)
+  } else if (cq >= right) {
+      arraySet(tmpV, ck, arrayGet(valArr, cp));
+      arraySet(tmpI, ck, arrayGet(idxArr, cp));
+      mergeRankRange(valArr, idxArr, tmpV, tmpI, mid, right, cp + 1, cq, ck + 1)
+  } else {
+      let a = arrayGet(valArr, cp);
+      let b = arrayGet(valArr, cq);
+      if (a <= b) {
+          arraySet(tmpV, ck, a);
+          arraySet(tmpI, ck, arrayGet(idxArr, cp));
+          mergeRankRange(valArr, idxArr, tmpV, tmpI, mid, right, cp + 1, cq, ck + 1)
+      } else {
+          arraySet(tmpV, ck, b);
+          arraySet(tmpI, ck, arrayGet(idxArr, cq));
+          mergeRankRange(valArr, idxArr, tmpV, tmpI, mid, right, cp, cq + 1, ck + 1)
+      }
+  }
+
+verified def findTieEnd(valArr: MutArray Float, n: Int, v0: Float, cur: Int): Int
+    requires 0 <= cur && cur <= n && n <= arrayLen(valArr)
+= if (cur >= n) n
+  else if (arrayGet(valArr, cur) == v0) findTieEnd(valArr, n, v0, cur + 1)
+  else cur
+
+verified def seriesRankArr(arr: MutArray Float, rawLen: Int): Series
+    ensures r -> r.len >= 0
+= {
+    let cap = arrayLen(arr);
+    let len = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
+    let out = arrayNew(len, nanVal());
+    let idxArr = arrayNew(len, 0);
+    let valArr = arrayNew(len, 0.0);
     let cnt = cellNew(0);
     let i = cellNew(0);
-    while (cellGet(i) < s.len) {
+    while (cellGet(i) < len)
+        invariant 0 <= cellGet(i) && cellGet(i) <= len
+            && 0 <= cellGet(cnt) && cellGet(cnt) <= cellGet(i)
+            && arrayLen(idxArr) == len && arrayLen(valArr) == len
+    {
         let idx = cellGet(i);
-        let v = arrayGet(s.values, idx);
+        let v = arrayGet(arr, idx);
         if (!isNan(v)) {
             let k = cellGet(cnt);
             arraySet(idxArr, k, idx);
@@ -228,114 +375,134 @@ pub def seriesRank(s: Series): Series = {
         let tmpV = arrayNew(n, 0.0);
         let tmpI = arrayNew(n, 0);
         let width = cellNew(1);
-        while (cellGet(width) < n) {
+        while (cellGet(width) < n)
+            invariant cellGet(width) >= 1 && arrayLen(tmpV) == n && arrayLen(tmpI) == n
+                && arrayLen(valArr) >= n && arrayLen(idxArr) >= n
+        {
             let w = cellGet(width);
             let left = cellNew(0);
-            while (cellGet(left) < n) {
+            while (cellGet(left) < n)
+                invariant cellGet(left) >= 0 && arrayLen(tmpV) == n && arrayLen(tmpI) == n
+                    && arrayLen(valArr) >= n && arrayLen(idxArr) >= n
+            {
                 let l = cellGet(left);
-                let mid = if (l + w < n) l + w else n;
-                let right = if (l + 2 * w < n) l + 2 * w else n;
-                let p = cellNew(l);
-                let q = cellNew(mid);
-                let k = cellNew(l);
-                while (cellGet(p) < mid && cellGet(q) < right) {
-                    let a = arrayGet(valArr, cellGet(p));
-                    let b = arrayGet(valArr, cellGet(q));
-                    if (a <= b) {
-                        arraySet(tmpV, cellGet(k), a);
-                        arraySet(tmpI, cellGet(k), arrayGet(idxArr, cellGet(p)));
-                        cellSet(p, cellGet(p) + 1)
-                    } else {
-                        arraySet(tmpV, cellGet(k), b);
-                        arraySet(tmpI, cellGet(k), arrayGet(idxArr, cellGet(q)));
-                        cellSet(q, cellGet(q) + 1)
-                    };
-                    cellSet(k, cellGet(k) + 1)
-                };
-                while (cellGet(p) < mid) {
-                    arraySet(tmpV, cellGet(k), arrayGet(valArr, cellGet(p)));
-                    arraySet(tmpI, cellGet(k), arrayGet(idxArr, cellGet(p)));
-                    cellSet(p, cellGet(p) + 1);
-                    cellSet(k, cellGet(k) + 1)
-                };
-                while (cellGet(q) < right) {
-                    arraySet(tmpV, cellGet(k), arrayGet(valArr, cellGet(q)));
-                    arraySet(tmpI, cellGet(k), arrayGet(idxArr, cellGet(q)));
-                    cellSet(q, cellGet(q) + 1);
-                    cellSet(k, cellGet(k) + 1)
-                };
+                let mid = if (w < n - l) l + w else n;
+                let right = if (w < n - mid) mid + w else n;
+                mergeRankRange(valArr, idxArr, tmpV, tmpI, mid, right, l, mid, l);
                 let c = cellNew(l);
-                while (cellGet(c) < right) {
-                    arraySet(valArr, cellGet(c), arrayGet(tmpV, cellGet(c)));
-                    arraySet(idxArr, cellGet(c), arrayGet(tmpI, cellGet(c)));
-                    cellSet(c, cellGet(c) + 1)
+                while (cellGet(c) < right)
+                    invariant l <= cellGet(c) && cellGet(c) <= right
+                        && arrayLen(valArr) >= n && arrayLen(idxArr) >= n
+                {
+                    let cc = cellGet(c);
+                    arraySet(valArr, cc, arrayGet(tmpV, cc));
+                    arraySet(idxArr, cc, arrayGet(tmpI, cc));
+                    cellSet(c, cc + 1)
                 };
-                cellSet(left, l + 2 * w)
+                let nextLeft = if (w > n - mid) n else mid + w;
+                cellSet(left, nextLeft)
             };
-            cellSet(width, w * 2)
+            let nextW = if (w > n - w) n else w * 2;
+            cellSet(width, nextW)
         };
         let denom = intToFloat(n);
         let pos = cellNew(0);
-        while (cellGet(pos) < n) {
+        while (cellGet(pos) < n)
+            invariant 0 <= cellGet(pos) && cellGet(pos) <= n && arrayLen(valArr) >= n && arrayLen(idxArr) >= n
+        {
             let start = cellGet(pos);
             let v0 = arrayGet(valArr, start);
-            let end = cellNew(start + 1);
-            while (cellGet(end) < n && arrayGet(valArr, cellGet(end)) == v0) {
-                cellSet(end, cellGet(end) + 1)
-            };
-            let e = cellGet(end);
+            let rawE = findTieEnd(valArr, n, v0, start + 1);
+            let e = if (rawE < start + 1) start + 1 else if (rawE > n) n else rawE;
             let avgRank = (intToFloat(start + 1) + intToFloat(e)) * 0.5 / denom;
             let k = cellNew(start);
-            while (cellGet(k) < e) {
-                arraySet(out, arrayGet(idxArr, cellGet(k)), avgRank);
-                cellSet(k, cellGet(k) + 1)
+            while (cellGet(k) < e)
+                invariant start <= cellGet(k) && cellGet(k) <= e
+            {
+                let ck = cellGet(k);
+                let outIdx = arrayGet(idxArr, ck);
+                if (outIdx >= 0 && outIdx < len) {
+                    arraySet(out, outIdx, avgRank)
+                } else ();
+                cellSet(k, ck + 1)
             };
             cellSet(pos, e)
         }
     } else ();
-    MkSeries { len: s.len, values: out }
+    MkSeries { len: len, values: out }
 }
 
-pub def seriesDemean(s: Series): Series = {
-    let mu = seriesMean(s);
-    let out = arrayNew(s.len, nanVal());
+// Fractional average-tie rank scaled to (0, 1] (NaN stays NaN).
+pub verified def seriesRank(s: Series): Series
+    ensures r -> r.len >= 0
+= seriesRankArr(s.values, s.len)
+
+verified def seriesDemeanArr(arr: MutArray Float, rawLen: Int): Series
+    ensures r -> r.len >= 0
+= {
+    let cap = arrayLen(arr);
+    let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
+    let mu = seriesMeanArr(arr, n);
+    let out = arrayNew(n, nanVal());
     if (!isNan(mu)) {
         let i = cellNew(0);
-        while (cellGet(i) < s.len) {
+        while (cellGet(i) < n)
+            invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+        {
             let idx = cellGet(i);
-            let v = arrayGet(s.values, idx);
+            let v = arrayGet(arr, idx);
             if (!isNan(v)) arraySet(out, idx, v - mu) else ();
             cellSet(i, idx + 1)
         }
     } else ();
-    MkSeries { len: s.len, values: out }
+    MkSeries { len: n, values: out }
 }
 
-pub def seriesZscore(s: Series): Series = {
-    let mu = seriesMean(s);
-    let sd = seriesStd(s, true);
-    let out = arrayNew(s.len, nanVal());
+pub verified def seriesDemean(s: Series): Series
+    ensures r -> r.len >= 0
+= seriesDemeanArr(s.values, s.len)
+
+verified def seriesZscoreArr(arr: MutArray Float, rawLen: Int): Series
+    ensures r -> r.len >= 0
+= {
+    let cap = arrayLen(arr);
+    let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
+    let mu = seriesMeanArr(arr, n);
+    let sd = seriesStdArr(arr, n, true);
+    let out = arrayNew(n, nanVal());
     if (!isNan(mu) && !isNan(sd) && sd > 0.0) {
         let i = cellNew(0);
-        while (cellGet(i) < s.len) {
+        while (cellGet(i) < n)
+            invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+        {
             let idx = cellGet(i);
-            let v = arrayGet(s.values, idx);
+            let v = arrayGet(arr, idx);
             if (!isNan(v)) arraySet(out, idx, (v - mu) / sd) else ();
             cellSet(i, idx + 1)
         }
     } else ();
-    MkSeries { len: s.len, values: out }
+    MkSeries { len: n, values: out }
 }
 
-pub def seriesCorr(a: Series, b: Series): Float = {
-    let n = if (a.len < b.len) a.len else b.len;
+pub verified def seriesZscore(s: Series): Series
+    ensures r -> r.len >= 0
+= seriesZscoreArr(s.values, s.len)
+
+verified def seriesCorrArr(aArr: MutArray Float, aRawLen: Int, bArr: MutArray Float, bRawLen: Int): Float = {
+    let aCap = arrayLen(aArr);
+    let bCap = arrayLen(bArr);
+    let aN = if (aRawLen < 0) 0 else if (aRawLen > aCap) aCap else aRawLen;
+    let bN = if (bRawLen < 0) 0 else if (bRawLen > bCap) bCap else bRawLen;
+    let n = if (aN < bN) aN else bN;
     let sumA = cellNew(0.0);
     let sumB = cellNew(0.0);
     let cnt = cellNew(0);
     let i = cellNew(0);
-    while (cellGet(i) < n) {
-        let x = arrayGet(a.values, cellGet(i));
-        let y = arrayGet(b.values, cellGet(i));
+    while (cellGet(i) < n)
+        invariant 0 <= cellGet(i) && cellGet(i) <= n && 0 <= cellGet(cnt) && cellGet(cnt) <= cellGet(i)
+    {
+        let x = arrayGet(aArr, cellGet(i));
+        let y = arrayGet(bArr, cellGet(i));
         if (!isNan(x) && !isNan(y)) {
             cellSet(sumA, cellGet(sumA) + x);
             cellSet(sumB, cellGet(sumB) + y);
@@ -352,9 +519,11 @@ pub def seriesCorr(a: Series, b: Series): Float = {
         let varA = cellNew(0.0);
         let varB = cellNew(0.0);
         let j = cellNew(0);
-        while (cellGet(j) < n) {
-            let x = arrayGet(a.values, cellGet(j));
-            let y = arrayGet(b.values, cellGet(j));
+        while (cellGet(j) < n)
+            invariant 0 <= cellGet(j) && cellGet(j) <= n
+        {
+            let x = arrayGet(aArr, cellGet(j));
+            let y = arrayGet(bArr, cellGet(j));
             if (!isNan(x) && !isNan(y)) {
                 let dx = x - muA;
                 let dy = y - muB;
@@ -369,153 +538,240 @@ pub def seriesCorr(a: Series, b: Series): Float = {
     }
 }
 
-pub def seriesRankCorr(a: Series, b: Series): Float =
-    seriesCorr(seriesRank(a), seriesRank(b))
+pub verified def seriesCorr(a: Series, b: Series): Float =
+    seriesCorrArr(a.values, a.len, b.values, b.len)
 
-pub def seriesShift(s: Series, periods: Int): Series = {
-    let out = arrayNew(s.len, nanVal());
+pub verified def seriesRankCorr(a: Series, b: Series): Float = {
+    let ra = seriesRank(a);
+    let rb = seriesRank(b);
+    seriesCorr(ra, rb)
+}
+
+verified def seriesShiftArr(arr: MutArray Float, rawLen: Int, periods: Int): Series
+    ensures r -> r.len >= 0
+= {
+    let cap = arrayLen(arr);
+    let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
+    let out = arrayNew(n, nanVal());
     let i = cellNew(0);
-    while (cellGet(i) < s.len) {
+    while (cellGet(i) < n)
+        invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+    {
         let idx = cellGet(i);
         let src = idx - periods;
-        if (src >= 0 && src < s.len) {
-            arraySet(out, idx, arrayGet(s.values, src))
+        if (src >= 0 && src < n) {
+            arraySet(out, idx, arrayGet(arr, src))
         } else ();
         cellSet(i, idx + 1)
     };
-    MkSeries { len: s.len, values: out }
+    MkSeries { len: n, values: out }
 }
 
-pub def seriesDiff(s: Series, periods: Int): Series = {
-    let out = arrayNew(s.len, nanVal());
+pub verified def seriesShift(s: Series, periods: Int): Series
+    ensures r -> r.len >= 0
+= seriesShiftArr(s.values, s.len, periods)
+
+verified def seriesDiffArr(arr: MutArray Float, rawLen: Int, periods: Int): Series
+    ensures r -> r.len >= 0
+= {
+    let cap = arrayLen(arr);
+    let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
+    let out = arrayNew(n, nanVal());
     let i = cellNew(0);
-    while (cellGet(i) < s.len) {
+    while (cellGet(i) < n)
+        invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+    {
         let idx = cellGet(i);
         let src = idx - periods;
-        if (src >= 0 && src < s.len) {
-            let cur = arrayGet(s.values, idx);
-            let prev = arrayGet(s.values, src);
+        if (src >= 0 && src < n) {
+            let cur = arrayGet(arr, idx);
+            let prev = arrayGet(arr, src);
             if (!isNan(cur) && !isNan(prev)) arraySet(out, idx, cur - prev) else ()
         } else ();
         cellSet(i, idx + 1)
     };
-    MkSeries { len: s.len, values: out }
+    MkSeries { len: n, values: out }
 }
 
-pub def seriesPctChange(s: Series, periods: Int): Series = {
-    let out = arrayNew(s.len, nanVal());
+pub verified def seriesDiff(s: Series, periods: Int): Series
+    ensures r -> r.len >= 0
+= seriesDiffArr(s.values, s.len, periods)
+
+verified def seriesPctChangeArr(arr: MutArray Float, rawLen: Int, periods: Int): Series
+    ensures r -> r.len >= 0
+= {
+    let cap = arrayLen(arr);
+    let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
+    let out = arrayNew(n, nanVal());
     let i = cellNew(0);
-    while (cellGet(i) < s.len) {
+    while (cellGet(i) < n)
+        invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+    {
         let idx = cellGet(i);
         let src = idx - periods;
-        if (src >= 0 && src < s.len) {
-            let cur = arrayGet(s.values, idx);
-            let prev = arrayGet(s.values, src);
+        if (src >= 0 && src < n) {
+            let cur = arrayGet(arr, idx);
+            let prev = arrayGet(arr, src);
             if (!isNan(cur) && !isNan(prev) && prev != 0.0) {
                 arraySet(out, idx, (cur - prev) / prev)
             } else ()
         } else ();
         cellSet(i, idx + 1)
     };
-    MkSeries { len: s.len, values: out }
+    MkSeries { len: n, values: out }
 }
 
-pub def seriesRollingSum(s: Series, window: Int, minPeriods: Int): Series = {
-    let out = arrayNew(s.len, nanVal());
+pub verified def seriesPctChange(s: Series, periods: Int): Series
+    ensures r -> r.len >= 0
+= seriesPctChangeArr(s.values, s.len, periods)
+
+verified def seriesRollingSumArr(arr: MutArray Float, rawLen: Int, window: Int, minPeriods: Int): Series
+    ensures r -> r.len >= 0
+= {
+    let cap = arrayLen(arr);
+    let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
+    let out = arrayNew(n, nanVal());
     let mp = if (minPeriods <= 0) 1 else minPeriods;
     let i = cellNew(0);
-    while (cellGet(i) < s.len) {
+    while (cellGet(i) < n)
+        invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+    {
         let idx = cellGet(i);
-        let start = if (idx - window + 1 > 0) idx - window + 1 else 0;
+        let start = if (window <= 0) idx + 1 else if (window > idx) 0 else idx - window + 1;
         let acc = cellNew(0.0);
         let cnt = cellNew(0);
         let j = cellNew(start);
-        while (cellGet(j) <= idx) {
-            let v = arrayGet(s.values, cellGet(j));
+        while (cellGet(j) <= idx)
+            invariant start >= 0 && start <= cellGet(j) && cellGet(j) <= idx + 1
+                && 0 <= cellGet(cnt) && cellGet(cnt) <= cellGet(j) - start
+        {
+            let cj = cellGet(j);
+            let v = arrayGet(arr, cj);
             if (!isNan(v)) {
                 cellSet(acc, cellGet(acc) + v);
                 cellSet(cnt, cellGet(cnt) + 1)
             } else ();
-            cellSet(j, cellGet(j) + 1)
+            cellSet(j, cj + 1)
         };
         if (cellGet(cnt) >= mp) arraySet(out, idx, cellGet(acc)) else ();
         cellSet(i, idx + 1)
     };
-    MkSeries { len: s.len, values: out }
+    MkSeries { len: n, values: out }
 }
 
-pub def seriesRollingMean(s: Series, window: Int, minPeriods: Int): Series = {
-    let out = arrayNew(s.len, nanVal());
+pub verified def seriesRollingSum(s: Series, window: Int, minPeriods: Int): Series
+    ensures r -> r.len >= 0
+= seriesRollingSumArr(s.values, s.len, window, minPeriods)
+
+verified def seriesRollingMeanArr(arr: MutArray Float, rawLen: Int, window: Int, minPeriods: Int): Series
+    ensures r -> r.len >= 0
+= {
+    let cap = arrayLen(arr);
+    let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
+    let out = arrayNew(n, nanVal());
     let mp = if (minPeriods <= 0) 1 else minPeriods;
     let i = cellNew(0);
-    while (cellGet(i) < s.len) {
+    while (cellGet(i) < n)
+        invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+    {
         let idx = cellGet(i);
-        let start = if (idx - window + 1 > 0) idx - window + 1 else 0;
+        let start = if (window <= 0) idx + 1 else if (window > idx) 0 else idx - window + 1;
         let acc = cellNew(0.0);
         let cnt = cellNew(0);
         let j = cellNew(start);
-        while (cellGet(j) <= idx) {
-            let v = arrayGet(s.values, cellGet(j));
+        while (cellGet(j) <= idx)
+            invariant start >= 0 && start <= cellGet(j) && cellGet(j) <= idx + 1
+                && 0 <= cellGet(cnt) && cellGet(cnt) <= cellGet(j) - start
+        {
+            let cj = cellGet(j);
+            let v = arrayGet(arr, cj);
             if (!isNan(v)) {
                 cellSet(acc, cellGet(acc) + v);
                 cellSet(cnt, cellGet(cnt) + 1)
             } else ();
-            cellSet(j, cellGet(j) + 1)
+            cellSet(j, cj + 1)
         };
         let c = cellGet(cnt);
         if (c >= mp) arraySet(out, idx, cellGet(acc) / intToFloat(c)) else ();
         cellSet(i, idx + 1)
     };
-    MkSeries { len: s.len, values: out }
+    MkSeries { len: n, values: out }
 }
 
-pub def seriesRollingStd(s: Series, window: Int, minPeriods: Int): Series = {
-    let out = arrayNew(s.len, nanVal());
+pub verified def seriesRollingMean(s: Series, window: Int, minPeriods: Int): Series
+    ensures r -> r.len >= 0
+= seriesRollingMeanArr(s.values, s.len, window, minPeriods)
+
+verified def seriesRollingStdArr(arr: MutArray Float, rawLen: Int, window: Int, minPeriods: Int): Series
+    ensures r -> r.len >= 0
+= {
+    let cap = arrayLen(arr);
+    let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
+    let out = arrayNew(n, nanVal());
     let mp = if (minPeriods < 2) 2 else minPeriods;
     let i = cellNew(0);
-    while (cellGet(i) < s.len) {
+    while (cellGet(i) < n)
+        invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+    {
         let idx = cellGet(i);
-        let start = if (idx - window + 1 > 0) idx - window + 1 else 0;
+        let start = if (window <= 0) idx + 1 else if (window > idx) 0 else idx - window + 1;
         let acc = cellNew(0.0);
         let cnt = cellNew(0);
         let j = cellNew(start);
-        while (cellGet(j) <= idx) {
-            let v = arrayGet(s.values, cellGet(j));
+        while (cellGet(j) <= idx)
+            invariant start >= 0 && start <= cellGet(j) && cellGet(j) <= idx + 1
+                && 0 <= cellGet(cnt) && cellGet(cnt) <= cellGet(j) - start
+        {
+            let cj = cellGet(j);
+            let v = arrayGet(arr, cj);
             if (!isNan(v)) {
                 cellSet(acc, cellGet(acc) + v);
                 cellSet(cnt, cellGet(cnt) + 1)
             } else ();
-            cellSet(j, cellGet(j) + 1)
+            cellSet(j, cj + 1)
         };
         let c = cellGet(cnt);
         if (c >= mp) {
             let mu = cellGet(acc) / intToFloat(c);
             let ss = cellNew(0.0);
             let k = cellNew(start);
-            while (cellGet(k) <= idx) {
-                let v = arrayGet(s.values, cellGet(k));
+            while (cellGet(k) <= idx)
+                invariant start >= 0 && start <= cellGet(k) && cellGet(k) <= idx + 1
+            {
+                let ck = cellGet(k);
+                let v = arrayGet(arr, ck);
                 if (!isNan(v)) {
                     let d = v - mu;
                     cellSet(ss, cellGet(ss) + d * d)
                 } else ();
-                cellSet(k, cellGet(k) + 1)
+                cellSet(k, ck + 1)
             };
             arraySet(out, idx, c_sqrt(cellGet(ss) / intToFloat(c - 1)))
         } else ();
         cellSet(i, idx + 1)
     };
-    MkSeries { len: s.len, values: out }
+    MkSeries { len: n, values: out }
 }
 
-pub def seriesEma(s: Series, span: Float): Series = {
+pub verified def seriesRollingStd(s: Series, window: Int, minPeriods: Int): Series
+    ensures r -> r.len >= 0
+= seriesRollingStdArr(s.values, s.len, window, minPeriods)
+
+verified def seriesEmaArr(arr: MutArray Float, rawLen: Int, span: Float): Series
+    ensures r -> r.len >= 0
+= {
+    let cap = arrayLen(arr);
+    let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
     let alpha = 2.0 / (span + 1.0);
-    let out = arrayNew(s.len, nanVal());
+    let out = arrayNew(n, nanVal());
     let hasPrev = cellNew(false);
     let prev = cellNew(0.0);
     let i = cellNew(0);
-    while (cellGet(i) < s.len) {
+    while (cellGet(i) < n)
+        invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+    {
         let idx = cellGet(i);
-        let v = arrayGet(s.values, idx);
+        let v = arrayGet(arr, idx);
         if (!isNan(v)) {
             if (!cellGet(hasPrev)) {
                 cellSet(prev, v);
@@ -531,5 +787,9 @@ pub def seriesEma(s: Series, span: Float): Series = {
         } else ();
         cellSet(i, idx + 1)
     };
-    MkSeries { len: s.len, values: out }
+    MkSeries { len: n, values: out }
 }
+
+pub verified def seriesEma(s: Series, span: Float): Series
+    ensures r -> r.len >= 0
+= seriesEmaArr(s.values, s.len, span)

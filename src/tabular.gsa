@@ -14,7 +14,7 @@ use tabular.lazy.{
     scanParquet, scanCsv, scanTable, collect, sinkParquet
 }
 
-pub def (|>)(x: a, f: a -> b): b = f(x)
+pub verified def (|>)(x: a, f: a -> b): b = f(x)
 
 // ---- Unified `Frame` pipeline verbs (zero prefix!) ----
 

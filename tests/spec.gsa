@@ -9,11 +9,13 @@ use duckdb.duckdb.{openMemory, closeDb, connect, disconnect, exec, writeParquet}
 use duckdb.dsl.{col, litFloat, mul, gt, sum, countAll}
 use tabular.expr.{alias, mean}
 use tabular.series.{
-    nanVal, isNan, seriesNew, seriesSet, seriesGet,
-    seriesMean, seriesStd, seriesMedian, seriesRank, seriesZscore,
-    seriesCorr, seriesRankCorr, seriesRollingMean, seriesEma
+    nanVal, isNan, seriesNew, seriesLen, seriesSet, seriesGet,
+    seriesValidCount, seriesSum, seriesMean, seriesStd, seriesMin, seriesMax,
+    seriesQuantile, seriesMedian, seriesRank, seriesDemean, seriesZscore,
+    seriesCorr, seriesRankCorr, seriesShift, seriesDiff, seriesPctChange,
+    seriesRollingSum, seriesRollingMean, seriesRollingStd, seriesEma
 }
-use tabular.frame.{dfHeight, dfWidth, dfDrop, dfSeries, dfColStr, dfFormat}
+use tabular.frame.{dfHeight, dfWidth, dfDrop, dfSlice, dfHead, dfSeries, dfColStr, dfFormat}
 use tabular.lazy.{scanParquet, collect, sinkParquet}
 use tabular.tabular.{
     (|>),
@@ -64,6 +66,32 @@ def testSeriesStats(): Result Void String = {
     let em = seriesEma(a, 3.0);
     assertTrue("ema[0] == 1.0", approxEq(seriesGet(em, 0), 1.0, 1.0e-9))?;
     assertTrue("ema[1] == 1.5", approxEq(seriesGet(em, 1), 1.5, 1.0e-9))?;
+
+    // Boundary & contract regression tests
+    let empty = seriesNew(0, 0.0);
+    assertTrue("empty seriesLen == 0", seriesLen(empty) == 0)?;
+    assertTrue("empty seriesValidCount == 0", seriesValidCount(empty) == 0)?;
+    assertTrue("empty seriesSum is NaN", isNan(seriesSum(empty)))?;
+    assertTrue("empty seriesQuantile is NaN", isNan(seriesQuantile(empty, 0.5)))?;
+    assertTrue("empty seriesRank len == 0", seriesLen(seriesRank(empty)) == 0)?;
+
+    let single = seriesNew(1, 42.0);
+    assertTrue("single seriesQuantile(0.0) == 42", approxEq(seriesQuantile(single, 0.0), 42.0, 1.0e-9))?;
+    assertTrue("single seriesMin == 42", approxEq(seriesMin(single), 42.0, 1.0e-9))?;
+    assertTrue("single seriesMax == 42", approxEq(seriesMax(single), 42.0, 1.0e-9))?;
+
+    let ties = seriesNew(4, 7.0);
+    let tr = seriesRank(ties);
+    assertTrue("all-tied rank[0] == 0.625", approxEq(seriesGet(tr, 0), 0.625, 1.0e-9))?;
+    assertTrue("all-tied rank[3] == 0.625", approxEq(seriesGet(tr, 3), 0.625, 1.0e-9))?;
+    assertTrue("quantile clamped q<0 == min", approxEq(seriesQuantile(a, -0.5), 1.0, 1.0e-9))?;
+    assertTrue("quantile clamped q>1 == max", approxEq(seriesQuantile(a, 1.5), 4.0, 1.0e-9))?;
+    assertTrue("rollingSum window<=0 yields all NaN", isNan(seriesGet(seriesRollingSum(a, 0, 1), 3)))?;
+    assertTrue("rollingStd(2,2)[1] > 0", seriesGet(seriesRollingStd(a, 2, 2), 1) > 0.0)?;
+    assertTrue("seriesShift(1)[0] is NaN", isNan(seriesGet(seriesShift(a, 1), 0)))?;
+    assertTrue("seriesDiff(1)[1] == 1.0", approxEq(seriesGet(seriesDiff(a, 1), 1), 1.0, 1.0e-9))?;
+    assertTrue("seriesPctChange(1)[1] == 1.0", approxEq(seriesGet(seriesPctChange(a, 1), 1), 1.0, 1.0e-9))?;
+    assertTrue("seriesDemean mean == 0", approxEq(seriesMean(seriesDemean(a)), 0.0, 1.0e-9))?;
 
     printLn("  [PASS] tabular.series: NaN-aware stats, tie-avg rank, Spearman corr, rolling & EMA");
     Ok(())
@@ -119,6 +147,11 @@ def testUnifiedFrameConcept(): Result Void String = {
     let dropped = dfDrop(topEth, ["total_notional"]);
     assertTrue("dfDrop width == 1", dfWidth(dropped) == 1)?;
     assertTrue("dfFormat non-empty", strLen(dfFormat(topEth, 5)) > 20)?;
+    assertTrue("dfSlice negative offset clamps to 0", dfHeight(dfSlice(df, -5, 1)) == 1)?;
+    assertTrue("dfSlice negative len yields 0 rows", dfHeight(dfSlice(df, 0, -3)) == 0)?;
+    assertTrue("dfSlice past end yields 0 rows", dfHeight(dfSlice(df, 100, 5)) == 0)?;
+    assertTrue("dfHead(0) yields 0 rows", dfHeight(dfHead(df, 0)) == 0)?;
+    assertTrue("dfFormat(0) still has header", strLen(dfFormat(df, 0)) > 10)?;
 
     // 3. Streaming sinkParquet + readParquet round-trip
     sinkParquet(lf, outPq)?;
