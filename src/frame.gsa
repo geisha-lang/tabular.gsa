@@ -315,33 +315,25 @@ pub verified def dfHead(df: DataFrame, n: Int): DataFrame
     MkDataFrame { numRows: k, cols: sliceColsRec(df.cols, 0, k) }
 }
 
-verified def colF64ToSeries(arr: MutArray Float, rawLen: Int): Series
-    ensures r -> r.len >= 0
-= {
+verified def colI64ToSeries(arr: MutArray Int64, rawLen: Int): Series = {
     let cap = arrayLen(arr);
-    let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
-    MkSeries { len: n, values: arr }
-}
-
-verified def colI64ToSeries(arr: MutArray Int64, rawLen: Int): Series
-    ensures r -> r.len >= 0
-= {
-    let cap = arrayLen(arr);
-    let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
+    let n = if (rawLen < 0) 0 else rawLen;
+    let copyN = if (n < cap) n else cap;
     let out = arrayNew(n, 0.0);
     let i = cellNew(0);
-    while (cellGet(i) < n)
-        invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
+    while (cellGet(i) < copyN)
+        invariant 0 <= cellGet(i) && cellGet(i) <= copyN && arrayLen(out) == n
+        decreases copyN - cellGet(i)
     {
         let idx = cellGet(i);
         arraySet(out, idx, intToFloat(i64ToInt(arrayGet(arr, idx))));
         cellSet(i, idx + 1)
     };
-    MkSeries { len: n, values: out }
+    MkSeries { len: rawLen, values: out }
 }
 
 pub verified def dfSeries(df: DataFrame, name: String): Result Series String = match findCol(df.cols, name) {
-    Some(ColF64(_, arr)) -> Ok(colF64ToSeries(arr, df.numRows)),
+    Some(ColF64(_, arr)) -> Ok(MkSeries { len: df.numRows, values: arr }),
     Some(ColI64(_, arr)) -> Ok(colI64ToSeries(arr, df.numRows)),
     Some(_) -> Err("column '" + name + "' is not numeric"),
     None -> Err("column not found: " + name),
