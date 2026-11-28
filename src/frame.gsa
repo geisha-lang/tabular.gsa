@@ -319,10 +319,10 @@ verified def colI64ToSeries(arr: MutArray Int64, rawLen: Int): Series = {
     let cap = arrayLen(arr);
     let n = if (rawLen < 0) 0 else rawLen;
     let copyN = if (n < cap) n else cap;
-    let out = arrayNew(n, 0.0);
+    let out = arrayNew(copyN, 0.0);
     let i = cellNew(0);
     while (cellGet(i) < copyN)
-        invariant 0 <= cellGet(i) && cellGet(i) <= copyN && arrayLen(out) == n
+        invariant 0 <= cellGet(i) && cellGet(i) <= copyN && arrayLen(out) == copyN
         decreases copyN - cellGet(i)
     {
         let idx = cellGet(i);

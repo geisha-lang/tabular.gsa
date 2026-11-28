@@ -123,6 +123,18 @@ def testSeriesStats(): Result Void String = {
     assertTrue("dfSeries ColF64 preserves declared numRows=2", seriesLen(sx) == 2)?;
     assertTrue("dfSeries ColI64 preserves declared numRows=2", seriesLen(sy) == 2)?;
 
+    let dfShort = MkDataFrame { numRows: 3, cols: [ColF64("f", arrayNew(1, 9.0)), ColI64("i", arrayNew(1, intToI64(9)))] };
+    let sf = dfSeries(dfShort, "f")?;
+    let si = dfSeries(dfShort, "i")?;
+    assertTrue("dfSeries short ColF64 len==3", seriesLen(sf) == 3)?;
+    assertTrue("dfSeries short ColF64 validCount==1", seriesValidCount(sf) == 1)?;
+    assertTrue("dfSeries short ColF64 mean==9.0", approxEq(seriesMean(sf), 9.0, 1.0e-9))?;
+    assertTrue("dfSeries short ColF64[2] is NaN", isNan(seriesGet(sf, 2)))?;
+    assertTrue("dfSeries short ColI64 len==3", seriesLen(si) == 3)?;
+    assertTrue("dfSeries short ColI64 validCount==1", seriesValidCount(si) == 1)?;
+    assertTrue("dfSeries short ColI64 mean==9.0", approxEq(seriesMean(si), 9.0, 1.0e-9))?;
+    assertTrue("dfSeries short ColI64[2] is NaN", isNan(seriesGet(si, 2)))?;
+
     printLn("  [PASS] tabular.series: NaN-aware stats, tie-avg rank, Spearman corr, rolling & EMA");
     Ok(())
 }
