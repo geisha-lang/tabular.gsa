@@ -22,7 +22,7 @@ use duckdb.dsl.{
 use tabular.series.isNan
 use tabular.frame.{
     Column, ColF64, ColI64, ColStr, ColFlag,
-    DataFrame, MkDataFrame, colName, dfFromResult, dfSelect, dfSlice
+    DataFrame, MkDataFrame, colName, dfFromResult, dfSelect, dfSliceRaw
 }
 
 pub data LazyFrame {
@@ -47,47 +47,47 @@ pub concept Frame f {
 
 // ---- LazyFrame constructors & helpers ----
 
-pub def scanParquet(path: String): LazyFrame = LazyFrame(fromParquet(path))
-pub def scanCsv(path: String): LazyFrame = LazyFrame(fromCsv(path))
-pub def scanTable(name: String): LazyFrame = LazyFrame(fromTable(name))
+pub verified def scanParquet(path: String): LazyFrame = LazyFrame(fromParquet(path))
+pub verified def scanCsv(path: String): LazyFrame = LazyFrame(fromCsv(path))
+pub verified def scanTable(name: String): LazyFrame = LazyFrame(fromTable(name))
 
-pub def explain(lf: LazyFrame): String = match lf {
+pub verified def explain(lf: LazyFrame): String = match lf {
     LazyFrame(q) -> toSql(q),
 }
 
-def buildNotNullPred(cols: List String): Expr = match cols {
+verified def buildNotNullPred(cols: List String): Expr = match cols {
     Nil -> rawExpr("TRUE"),
     Cons(c, Nil) -> isNotNull(col(c)),
     Cons(c, rest) -> and_(isNotNull(col(c)), buildNotNullPred(rest)),
 }
 
-def mapKeyCols(keys: List String): List Expr = match keys {
+verified def mapKeyCols(keys: List String): List Expr = match keys {
     Nil -> Nil,
     Cons(k, rest) -> Cons(col(k), mapKeyCols(rest)),
 }
 
-def appendExprs(a: List Expr, b: List Expr): List Expr = match a {
+verified def appendExprs(a: List Expr, b: List Expr): List Expr = match a {
     Nil -> b,
     Cons(h, t) -> Cons(h, appendExprs(t, b)),
 }
 
-pub def joinInnerTable(table: String, onExpr: Expr): LazyFrame -> LazyFrame = (lf: LazyFrame) -> match lf {
+pub verified def joinInnerTable(table: String, onExpr: Expr): LazyFrame -> LazyFrame = (lf: LazyFrame) -> match lf {
     LazyFrame(q) -> LazyFrame(joinInner(table, onExpr)(q)),
 }
 
-pub def joinLeftTable(table: String, onExpr: Expr): LazyFrame -> LazyFrame = (lf: LazyFrame) -> match lf {
+pub verified def joinLeftTable(table: String, onExpr: Expr): LazyFrame -> LazyFrame = (lf: LazyFrame) -> match lf {
     LazyFrame(q) -> LazyFrame(joinLeft(table, onExpr)(q)),
 }
 
-pub def joinLeftParquet(path: String, aliasName: String, onExpr: Expr): LazyFrame -> LazyFrame = (lf: LazyFrame) -> match lf {
+pub verified def joinLeftParquet(path: String, aliasName: String, onExpr: Expr): LazyFrame -> LazyFrame = (lf: LazyFrame) -> match lf {
     LazyFrame(q) -> LazyFrame(joinParquetLeft(path, aliasName, onExpr)(q)),
 }
 
-pub def sortBy(items: List OrderItem): LazyFrame -> LazyFrame = (lf: LazyFrame) -> match lf {
+pub verified def sortBy(items: List OrderItem): LazyFrame -> LazyFrame = (lf: LazyFrame) -> match lf {
     LazyFrame(q) -> LazyFrame(orderBy(items)(q)),
 }
 
-pub def havingPred(pred: Expr): LazyFrame -> LazyFrame = (lf: LazyFrame) -> match lf {
+pub verified def havingPred(pred: Expr): LazyFrame -> LazyFrame = (lf: LazyFrame) -> match lf {
     LazyFrame(q) -> LazyFrame(having(pred)(q)),
 }
 
@@ -146,37 +146,43 @@ instance Frame LazyFrame {
 
 // ---- Eager DataFrame execution helper (runs any LazyFrame op on an in-memory DataFrame) ----
 
-def quoteSqlIdent(name: String): String = {
+verified def quoteSqlIdent(name: String): String = {
     let out = bufNew();
     bufPushByte(out, 34);
     let n = strLen(name);
     let i = cellNew(0);
-    while (cellGet(i) < n) {
-        let b = strByteAt(name, cellGet(i));
+    while (cellGet(i) < n)
+        invariant 0 <= cellGet(i) && cellGet(i) <= n
+    {
+        let idx = cellGet(i);
+        let b = strByteAt(name, idx);
         if (b == 34) { bufPushByte(out, 34); bufPushByte(out, 34) }
         else bufPushByte(out, b);
-        cellSet(i, cellGet(i) + 1)
+        cellSet(i, idx + 1)
     };
     bufPushByte(out, 34);
     bufToString(out)
 }
 
-def quoteSqlStr(s: String): String = {
+verified def quoteSqlStr(s: String): String = {
     let out = bufNew();
     bufPushByte(out, 39);
     let n = strLen(s);
     let i = cellNew(0);
-    while (cellGet(i) < n) {
-        let b = strByteAt(s, cellGet(i));
+    while (cellGet(i) < n)
+        invariant 0 <= cellGet(i) && cellGet(i) <= n
+    {
+        let idx = cellGet(i);
+        let b = strByteAt(s, idx);
         if (b == 39) { bufPushByte(out, 39); bufPushByte(out, 39) }
         else bufPushByte(out, b);
-        cellSet(i, cellGet(i) + 1)
+        cellSet(i, idx + 1)
     };
     bufPushByte(out, 39);
     bufToString(out)
 }
 
-def pushColSchema(out: std.buf.StringBuf, cols: List Column, first: Bool): Void = match cols {
+verified def pushColSchema(out: std.buf.StringBuf, cols: List Column, first: Bool): Void = match cols {
     Nil -> (),
     Cons(c, rest) -> {
         if (!first) bufPushStr(out, ", ") else ();
@@ -191,18 +197,35 @@ def pushColSchema(out: std.buf.StringBuf, cols: List Column, first: Bool): Void 
     },
 }
 
-def pushRowValues(out: std.buf.StringBuf, cols: List Column, row: Int, first: Bool): Void = match cols {
+verified def pushRowFloatArr(out: std.buf.StringBuf, arr: MutArray Float, row: Int): Void =
+    if (row >= 0 && row < arrayLen(arr)) {
+        let v = arrayGet(arr, row);
+        if (isNan(v)) bufPushStr(out, "NULL") else bufPushStr(out, floatToStr(v))
+    } else bufPushStr(out, "NULL")
+
+verified def pushRowI64Arr(out: std.buf.StringBuf, arr: MutArray Int64, row: Int): Void =
+    if (row >= 0 && row < arrayLen(arr)) bufPushStr(out, i64ToStr(arrayGet(arr, row)))
+    else bufPushStr(out, "NULL")
+
+verified def pushRowStrArr(out: std.buf.StringBuf, arr: MutArray String, row: Int): Void =
+    if (row >= 0 && row < arrayLen(arr)) bufPushStr(out, quoteSqlStr(arrayGet(arr, row)))
+    else bufPushStr(out, "NULL")
+
+verified def pushRowBoolArr(out: std.buf.StringBuf, arr: MutArray Bool, row: Int): Void =
+    if (row >= 0 && row < arrayLen(arr)) bufPushStr(out, if (arrayGet(arr, row)) "TRUE" else "FALSE")
+    else bufPushStr(out, "NULL")
+
+verified def pushRowValues(out: std.buf.StringBuf, cols: List Column, row: Int, first: Bool): Void
+    requires row >= 0
+= match cols {
     Nil -> (),
     Cons(c, rest) -> {
         if (!first) bufPushStr(out, ", ") else ();
         match c {
-            ColF64(_, arr) -> {
-                let v = arrayGet(arr, row);
-                if (isNan(v)) bufPushStr(out, "NULL") else bufPushStr(out, floatToStr(v))
-            },
-            ColI64(_, arr) -> bufPushStr(out, i64ToStr(arrayGet(arr, row))),
-            ColStr(_, arr) -> bufPushStr(out, quoteSqlStr(arrayGet(arr, row))),
-            ColFlag(_, arr) -> bufPushStr(out, if (arrayGet(arr, row)) "TRUE" else "FALSE"),
+            ColF64(_, arr) -> pushRowFloatArr(out, arr, row),
+            ColI64(_, arr) -> pushRowI64Arr(out, arr, row),
+            ColStr(_, arr) -> pushRowStrArr(out, arr, row),
+            ColFlag(_, arr) -> pushRowBoolArr(out, arr, row),
         };
         pushRowValues(out, rest, row, false)
     },
@@ -226,7 +249,9 @@ def runOnDataFrame(df: DataFrame, f: LazyFrame -> LazyFrame): DataFrame = {
                     let ins = bufNew();
                     bufPushStr(ins, "INSERT INTO _df VALUES ");
                     let r = cellNew(0);
-                    while (cellGet(r) < df.numRows) {
+                    while (cellGet(r) < df.numRows)
+                        invariant 0 <= cellGet(r) && cellGet(r) <= df.numRows
+                    {
                         let idx = cellGet(r);
                         if (idx > 0) bufPushStr(ins, ", ") else ();
                         bufPushStr(ins, "(");
@@ -263,8 +288,8 @@ instance Frame DataFrame {
     def frameGroupByAgg(keys, aggs, df) = runOnDataFrame(df, (lf) -> frameGroupByAgg(keys, aggs, lf))
     def frameSortAsc(colName, df) = runOnDataFrame(df, (lf) -> frameSortAsc(colName, lf))
     def frameSortDesc(colName, df) = runOnDataFrame(df, (lf) -> frameSortDesc(colName, lf))
-    def frameLimit(n, df) = dfSlice(df, 0, n)
-    def frameOffset(n, df) = dfSlice(df, n, df.numRows)
+    def frameLimit(n, df) = dfSliceRaw(df, 0, n)
+    def frameOffset(n, df) = dfSliceRaw(df, n, df.numRows)
     def frameUnique(df) = runOnDataFrame(df, (lf) -> frameUnique(lf))
 }
 
