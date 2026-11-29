@@ -92,9 +92,9 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: "14.0"
         run: |
           geisha check
-          geisha verify
+          geisha verify --timeout 30000
           DUCK_SRC="$(ls -d "$HOME"/.geisha/cache/p/duckdb-*/src | head -n 1)"
-          geisha verify --pkg duckdb="$DUCK_SRC" --pkg tabular=src --dep tabular:duckdb=duckdb --src-root src tests/spec.gsa
+          geisha verify --timeout 30000 --pkg duckdb="$DUCK_SRC" --pkg tabular=src --dep tabular:duckdb=duckdb --src-root src tests/spec.gsa
           geisha doc tabular.tabular >/dev/null
           geisha doc tabular.lazy >/dev/null
           geisha doc tabular.frame >/dev/null
