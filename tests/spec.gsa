@@ -1,7 +1,7 @@
 // Verification suite for `tabular.gsa` (`tests/spec.gsa`).
 
 use std.result.{Result, Ok, Err}
-use sys.fs.removeFile
+use sys.fs.{removeFile, writeFile}
 use sys.io.eprintLn
 use sys.proc.exit
 
@@ -23,8 +23,10 @@ use tabular.lazy.{scanParquet, collect, sinkParquet}
 use tabular.tabular.{
     (|>),
     selectCols, withColumns, filter, dropNulls, groupByAgg,
-    sortAsc, sortDesc, limit, head, readParquet
+    sortAsc, sortDesc, limit, head, readParquet, readCsv,
+    PanelMatrix, seriesToNd, seriesFromNd, dfColToNd, dfColsToMatrix, dfPivotToPanel
 }
+use num.{dim, get1, get2, isNan64, nanMean}
 
 def assertTrue(label: String, ok: Bool): Result Void String =
     if (ok) Ok(()) else Err("ASSERT FAILED: " + label)
@@ -206,6 +208,48 @@ def testUnifiedFrameConcept(): Result Void String = {
     Ok(())
 }
 
+def testNumInterop(): Result Void String = {
+    // 1. Series <-> NdArray roundtrip
+    let s = seriesNew(3, 0.0);
+    seriesSet(s, 0, 1.5);
+    seriesSet(s, 1, nanVal());
+    seriesSet(s, 2, 4.5);
+    let nd = seriesToNd(s)?;
+    assertTrue("seriesToNd nanMean == 3.0", approxEq(nanMean(nd), 3.0, 1.0e-12))?;
+    let sBack = seriesFromNd(nd)?;
+    assertTrue("seriesFromNd len == 3", seriesLen(sBack) == 3)?;
+    assertTrue("seriesFromNd[2] == 4.5", approxEq(seriesGet(sBack, 2), 4.5, 1.0e-12))?;
+
+    // 2. DataFrame -> dfColToNd, dfColsToMatrix, dfPivotToPanel
+    let csvPath = "/tmp/geisha_tabular_num_interop.csv";
+    let csvContent = "dt,sym,close,vol\n2026-01-01,BTC,100.0,10\n2026-01-01,ETH,10.0,20\n2026-01-02,BTC,110.0,15\n";
+    let _ = writeFile(csvPath, csvContent)?;
+    let df = readCsv(csvPath)?;
+    let _ = removeFile(csvPath);
+
+    let closeNd = dfColToNd(df, "close")?;
+    assertTrue("dfColToNd close[0] == 100.0", match get1(closeNd, 0) { Ok(v) -> approxEq(v, 100.0, 1.0e-12), Err(_) -> false })?;
+    let mat = dfColsToMatrix(df, ["close", "vol"])?;
+    assertTrue("dfColsToMatrix shape (3, 2)",
+        match dim(mat, 0) { Ok(r) -> r == 3, Err(_) -> false } &&
+        match dim(mat, 1) { Ok(c) -> c == 2, Err(_) -> false }
+    )?;
+    assertTrue("dfColsToMatrix[1,1] == 20.0", match get2(mat, 1, 1) { Ok(v) -> approxEq(v, 20.0, 1.0e-12), Err(_) -> false })?;
+
+    let pnl = dfPivotToPanel(df, "dt", "sym", "close")?;
+    assertTrue("pivot times == 2", immArrayLen(pnl.times) == 2)?;
+    assertTrue("pivot entities == 2", immArrayLen(pnl.entities) == 2)?;
+    assertTrue("pivot[0,1] (ETH, day0) == 10.0", match get2(pnl.values, 0, 1) { Ok(v) -> approxEq(v, 10.0, 1.0e-12), Err(_) -> false })?;
+    assertTrue("pivot[1,0] (BTC, day1) == 110.0", match get2(pnl.values, 1, 0) { Ok(v) -> approxEq(v, 110.0, 1.0e-12), Err(_) -> false })?;
+    assertTrue("pivot[1,1] (ETH, day1) is NaN", match get2(pnl.values, 1, 1) { Ok(v) -> isNan64(v), Err(_) -> false })?;
+
+    // String column rejected cleanly
+    assertTrue("dfColToNd rejects String col", match dfColToNd(df, "sym") { Err(_) -> true, Ok(_) -> false })?;
+
+    printLn("  [PASS] tabular.num: Series/DataFrame <-> num.NdArray & dfPivotToPanel");
+    Ok(())
+}
+
 def main(): Void = {
     printLn("Running tabular.gsa test suite...");
     match testSeriesStats() {
@@ -213,7 +257,11 @@ def main(): Void = {
         Ok(_) ->
             match testUnifiedFrameConcept() {
                 Err(e) -> { eprintLn("FAIL: " + e); exit(1) },
-                Ok(_) -> printLn("tabular.gsa: all tests passed!"),
+                Ok(_) ->
+                    match testNumInterop() {
+                        Err(e) -> { eprintLn("FAIL: " + e); exit(1) },
+                        Ok(_) -> printLn("tabular.gsa: all tests passed!"),
+                    },
             },
     }
 }

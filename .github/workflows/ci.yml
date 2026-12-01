@@ -31,7 +31,7 @@ jobs:
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/azure*.list
           sudo apt-get update
-          sudo apt-get install -y clang xz-utils curl ca-certificates python3-pip
+          sudo apt-get install -y clang xz-utils curl ca-certificates python3-pip pkg-config libopenblas-dev liblapack-dev
           python3 -m pip install --break-system-packages z3-solver || python3 -m pip install z3-solver
           Z3_SCRIPTS="$(python3 -c 'import sysconfig; print(sysconfig.get_path("scripts", "posix_user"))')"
           if [ -x "$Z3_SCRIPTS/z3" ]; then echo "$Z3_SCRIPTS" >> "$GITHUB_PATH"; fi
@@ -91,12 +91,16 @@ jobs:
         env:
           MACOSX_DEPLOYMENT_TARGET: "14.0"
         run: |
+          geisha fetch
           geisha check
           geisha verify --timeout 30000
           DUCK_SRC="$(ls -d "$HOME"/.geisha/cache/p/duckdb-*/src | head -n 1)"
-          geisha verify --timeout 30000 --pkg duckdb="$DUCK_SRC" --pkg tabular=src --dep tabular:duckdb=duckdb --src-root src tests/spec.gsa
+          NUM_SRC="$(ls -d "$HOME"/.geisha/cache/p/num-*/src | head -n 1)"
+          geisha verify --timeout 30000 --pkg duckdb="$DUCK_SRC" --pkg num="$NUM_SRC" --pkg tabular=src --dep tabular:duckdb=duckdb --dep tabular:num=num --src-root src tests/spec.gsa
           geisha doc tabular.tabular >/dev/null
           geisha doc tabular.lazy >/dev/null
           geisha doc tabular.frame >/dev/null
           geisha doc tabular.series >/dev/null
-          geisha test
+          geisha doc tabular.matrix >/dev/null
+          geisha test --dev
+          geisha test --release
