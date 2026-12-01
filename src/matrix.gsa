@@ -72,43 +72,50 @@ pub def seriesFromNd(a: NdArray Float): Result Series String = {
 }
 
 /// Extract a numeric (`Float` / `Int64` / `Bool`) column from `DataFrame` as a 1D `NdArray Float`.
+/// Rejects columns shorter than `dfHeight(df)`. Note: `Int64` values beyond `2^53` round in IEEE-754 f64.
 pub def dfColToNd(df: DataFrame, name: String): Result (NdArray Float) String =
     match findColumn(df.cols, name) {
         None -> Err("dfColToNd: column not found: " + name),
         Some(col) -> {
             let n = dfHeight(df);
             match col {
-                ColF64(_, arr) -> {
-                    let eff = if (n < arrayLen(arr)) n else arrayLen(arr);
-                    let m: MutNdArray Float = mapNumErr(mutUninit([eff]))?;
-                    let i = cell 0;
-                    while (@i < eff) {
-                        ignoreNumWrite(mutSetFlat(m, intToI64(@i), arrayGet(arr, @i)));
-                        i <- @i + 1
-                    };
-                    Ok(freeze(m))
-                },
-                ColI64(_, arr) -> {
-                    let eff = if (n < arrayLen(arr)) n else arrayLen(arr);
-                    let m: MutNdArray Float = mapNumErr(mutUninit([eff]))?;
-                    let i = cell 0;
-                    while (@i < eff) {
-                        ignoreNumWrite(mutSetFlat(m, intToI64(@i), i64ToFloat(arrayGet(arr, @i))));
-                        i <- @i + 1
-                    };
-                    Ok(freeze(m))
-                },
-                ColFlag(_, arr) -> {
-                    let eff = if (n < arrayLen(arr)) n else arrayLen(arr);
-                    let m: MutNdArray Float = mapNumErr(mutUninit([eff]))?;
-                    let i = cell 0;
-                    while (@i < eff) {
-                        let v = if (arrayGet(arr, @i)) 1.0 else 0.0;
-                        ignoreNumWrite(mutSetFlat(m, intToI64(@i), v));
-                        i <- @i + 1
-                    };
-                    Ok(freeze(m))
-                },
+                ColF64(_, arr) ->
+                    if (arrayLen(arr) < n) {
+                        Err("dfColToNd: column '" + name + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(n))
+                    } else {
+                        let m: MutNdArray Float = mapNumErr(mutUninit([n]))?;
+                        let i = cell 0;
+                        while (@i < n) {
+                            ignoreNumWrite(mutSetFlat(m, intToI64(@i), arrayGet(arr, @i)));
+                            i <- @i + 1
+                        };
+                        Ok(freeze(m))
+                    },
+                ColI64(_, arr) ->
+                    if (arrayLen(arr) < n) {
+                        Err("dfColToNd: column '" + name + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(n))
+                    } else {
+                        let m: MutNdArray Float = mapNumErr(mutUninit([n]))?;
+                        let i = cell 0;
+                        while (@i < n) {
+                            ignoreNumWrite(mutSetFlat(m, intToI64(@i), i64ToFloat(arrayGet(arr, @i))));
+                            i <- @i + 1
+                        };
+                        Ok(freeze(m))
+                    },
+                ColFlag(_, arr) ->
+                    if (arrayLen(arr) < n) {
+                        Err("dfColToNd: column '" + name + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(n))
+                    } else {
+                        let m: MutNdArray Float = mapNumErr(mutUninit([n]))?;
+                        let i = cell 0;
+                        while (@i < n) {
+                            let v = if (arrayGet(arr, @i)) 1.0 else 0.0;
+                            ignoreNumWrite(mutSetFlat(m, intToI64(@i), v));
+                            i <- @i + 1
+                        };
+                        Ok(freeze(m))
+                    },
                 ColStr(_, _) -> Err("dfColToNd: column '" + name + "' is String, expected numeric"),
             }
         },
@@ -150,26 +157,30 @@ pub def dfColsToMatrix(df: DataFrame, names: List String): Result (NdArray Float
 
 def colToKeyStrings(col: Column, nRows: Int, colName: String): Result (MutArray String) String =
     match col {
-        ColStr(_, arr) -> {
-            let eff = if (nRows < arrayLen(arr)) nRows else arrayLen(arr);
-            let out = arrayNew(eff, "");
-            let i = cell 0;
-            while (@i < eff) {
-                arraySet(out, @i, arrayGet(arr, @i));
-                i <- @i + 1
-            };
-            Ok(out)
-        },
-        ColI64(_, arr) -> {
-            let eff = if (nRows < arrayLen(arr)) nRows else arrayLen(arr);
-            let out = arrayNew(eff, "");
-            let i = cell 0;
-            while (@i < eff) {
-                arraySet(out, @i, i64ToStr(arrayGet(arr, @i)));
-                i <- @i + 1
-            };
-            Ok(out)
-        },
+        ColStr(_, arr) ->
+            if (arrayLen(arr) < nRows) {
+                Err("dfPivotToPanel: key column '" + colName + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(nRows))
+            } else {
+                let out = arrayNew(nRows, "");
+                let i = cell 0;
+                while (@i < nRows) {
+                    arraySet(out, @i, arrayGet(arr, @i));
+                    i <- @i + 1
+                };
+                Ok(out)
+            },
+        ColI64(_, arr) ->
+            if (arrayLen(arr) < nRows) {
+                Err("dfPivotToPanel: key column '" + colName + "' length " + intToStr(arrayLen(arr)) + " < DataFrame height " + intToStr(nRows))
+            } else {
+                let out = arrayNew(nRows, "");
+                let i = cell 0;
+                while (@i < nRows) {
+                    arraySet(out, @i, i64ToStr(arrayGet(arr, @i)));
+                    i <- @i + 1
+                };
+                Ok(out)
+            },
         _ -> Err("dfPivotToPanel: key column '" + colName + "' must be String or Int64"),
     }
 

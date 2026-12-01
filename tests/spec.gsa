@@ -16,8 +16,8 @@ use tabular.series.{
     seriesRollingSum, seriesRollingMean, seriesRollingStd, seriesEma
 }
 use tabular.frame.{
-    Column, ColF64, ColI64, MkDataFrame,
-    dfHeight, dfWidth, dfDrop, dfSlice, dfHead, dfSeries, dfColStr, dfFormat
+    Column, ColF64, ColI64, ColStr, MkDataFrame,
+    dfHeight, dfWidth, dfDrop, dfWithColumn, dfSlice, dfHead, dfSeries, dfColStr, dfFormat
 }
 use tabular.lazy.{scanParquet, collect, sinkParquet}
 use tabular.tabular.{
@@ -245,6 +245,18 @@ def testNumInterop(): Result Void String = {
 
     // String column rejected cleanly
     assertTrue("dfColToNd rejects String col", match dfColToNd(df, "sym") { Err(_) -> true, Ok(_) -> false })?;
+
+    // Astra PR #3 regressions: short time key, short entity key, and short value column all rejected cleanly
+    let shortStr = arrayNew(1, "2026-01-01");
+    let shortF64 = arrayNew(1, 99.0);
+    let dfShortTime = dfWithColumn(df, ColStr("dt", shortStr));
+    let dfShortEnt = dfWithColumn(df, ColStr("sym", shortStr));
+    let dfShortVal = dfWithColumn(df, ColF64("close", shortF64));
+    assertTrue("dfPivotToPanel rejects short time col", match dfPivotToPanel(dfShortTime, "dt", "sym", "close") { Err(_) -> true, Ok(_) -> false })?;
+    assertTrue("dfPivotToPanel rejects short entity col", match dfPivotToPanel(dfShortEnt, "dt", "sym", "close") { Err(_) -> true, Ok(_) -> false })?;
+    assertTrue("dfColToNd rejects short value col", match dfColToNd(dfShortVal, "close") { Err(_) -> true, Ok(_) -> false })?;
+    assertTrue("dfColsToMatrix rejects short value col", match dfColsToMatrix(dfShortVal, ["close", "vol"]) { Err(_) -> true, Ok(_) -> false })?;
+    assertTrue("dfPivotToPanel rejects short value col", match dfPivotToPanel(dfShortVal, "dt", "sym", "close") { Err(_) -> true, Ok(_) -> false })?;
 
     printLn("  [PASS] tabular.num: Series/DataFrame <-> num.NdArray & dfPivotToPanel");
     Ok(())
