@@ -7,3 +7,10 @@ url = "github.com/geisha-lang/duckdb.gsa"
 version = "0.1.0"
 rev = "c6eee26e473c8b1fb3ece8f41f6a0efa44efdbd9"
 sha256 = "a14d7d75fd170378fb3977d034bd50d964d40b7b7d095cf5877409583a18f64b"
+
+[[pkg]]
+name = "num"
+url = "github.com/geisha-lang/num.gsa"
+version = "0.2.0"
+rev = "d29807db2c419791f537367445d891af7dac84af"
+sha256 = "0389955c4ba38024c997807d48a687bfa0aa19ad6952845b90b5dad69136b1a3"
