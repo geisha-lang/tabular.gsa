@@ -5,4 +5,4 @@ tests = ["tests/spec.gsa"]
 
 [deps]
 duckdb = { git = "github.com/geisha-lang/duckdb.gsa", version = "0.1.0" }
-num = { git = "github.com/geisha-lang/num.gsa", version = "0.2.0" }
+num = { git = "github.com/geisha-lang/num.gsa", version = "0.2.1" }
