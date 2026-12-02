@@ -633,6 +633,7 @@ verified def seriesRollingSumArr(arr: MutArray Float, rawLen: Int, window: Int, 
     let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
     let out = arrayNew(n, nanVal());
     let mp = if (minPeriods <= 0) 1 else minPeriods;
+    if (window > 0) {
     let i = cellNew(0);
     while (cellGet(i) < n)
         invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
@@ -661,7 +662,8 @@ verified def seriesRollingSumArr(arr: MutArray Float, rawLen: Int, window: Int, 
         } else ();
         if (cellGet(cnt) >= mp) arraySet(out, idx, cellGet(acc)) else ();
         cellSet(i, idx + 1)
-    };
+    }
+    } else ();
     MkSeries { len: n, values: out }
 }
 
@@ -676,6 +678,7 @@ verified def seriesRollingMeanArr(arr: MutArray Float, rawLen: Int, window: Int,
     let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
     let out = arrayNew(n, nanVal());
     let mp = if (minPeriods <= 0) 1 else minPeriods;
+    if (window > 0) {
     let i = cellNew(0);
     while (cellGet(i) < n)
         invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
@@ -705,7 +708,8 @@ verified def seriesRollingMeanArr(arr: MutArray Float, rawLen: Int, window: Int,
         let c = cellGet(cnt);
         if (c >= mp) arraySet(out, idx, cellGet(acc) / intToFloat(c)) else ();
         cellSet(i, idx + 1)
-    };
+    }
+    } else ();
     MkSeries { len: n, values: out }
 }
 
@@ -720,6 +724,7 @@ verified def seriesRollingStdArr(arr: MutArray Float, rawLen: Int, window: Int, 
     let n = if (rawLen < 0) 0 else if (rawLen > cap) cap else rawLen;
     let out = arrayNew(n, nanVal());
     let mp = if (minPeriods < 2) 2 else minPeriods;
+    if (window > 0) {
     let i = cellNew(0);
     while (cellGet(i) < n)
         invariant 0 <= cellGet(i) && cellGet(i) <= n && arrayLen(out) == n
@@ -766,7 +771,8 @@ verified def seriesRollingStdArr(arr: MutArray Float, rawLen: Int, window: Int, 
             arraySet(out, idx, c_sqrt(cellGet(ss) / intToFloat(c - 1)))
         } else ();
         cellSet(i, idx + 1)
-    };
+    }
+    } else ();
     MkSeries { len: n, values: out }
 }
 

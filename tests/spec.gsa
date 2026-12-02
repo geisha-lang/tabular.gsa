@@ -115,9 +115,9 @@ def testSeriesStats(): Result Void String = {
     assertTrue("seriesGet/Set allow backing array index 1 when len=1, cap=2", approxEq(seriesGet(underLen, 1), 9.5, 1.0e-9))?;
 
     let twoSevens = seriesNew(2, 7.0);
-    let rIntMin = seriesRollingSum(twoSevens, -2147483647 - 1, 1);
-    assertTrue("seriesRollingSum INT_MIN[0] == 7.0", approxEq(seriesGet(rIntMin, 0), 7.0, 1.0e-9))?;
-    assertTrue("seriesRollingSum INT_MIN[1] == 14.0", approxEq(seriesGet(rIntMin, 1), 14.0, 1.0e-9))?;
+    let rIntMin = seriesRollingSum(twoSevens, -9223372036854775807 - 1, 1);
+    assertTrue("seriesRollingSum INT_MIN[0] is NaN", isNan(seriesGet(rIntMin, 0)))?;
+    assertTrue("seriesRollingSum INT_MIN[1] is NaN", isNan(seriesGet(rIntMin, 1)))?;
 
     let dfOver = MkDataFrame { numRows: 2, cols: [ColF64("x", arrayNew(1, 3.0)), ColI64("y", arrayNew(1, intToI64(4)))] };
     let sx = dfSeries(dfOver, "x")?;
