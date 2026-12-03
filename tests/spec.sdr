@@ -1,4 +1,4 @@
-// Verification suite for `tabular.gsa` (`tests/spec.gsa`).
+// Verification suite for `tabular.sdr` (`tests/spec.sdr`).
 
 use std.result.{Result, Ok, Err}
 use sys.fs.{removeFile, writeFile}
@@ -146,8 +146,8 @@ def testUnifiedFrameConcept(): Result Void String = {
     let conn = connect(db)?;
     exec(conn, "CREATE TABLE trades (sym VARCHAR, price DOUBLE, qty DOUBLE)")?;
     exec(conn, "INSERT INTO trades VALUES ('BTC', 100.0, 5.0), ('BTC', 120.0, 10.0), ('ETH', 50.0, 20.0), ('SOL', 10.0, NULL)")?;
-    let inPq = "/tmp/geisha_tabular_trades_in.parquet";
-    let outPq = "/tmp/geisha_tabular_trades_out.parquet";
+    let inPq = "/tmp/sidra_tabular_trades_in.parquet";
+    let outPq = "/tmp/sidra_tabular_trades_out.parquet";
     writeParquet(conn, "SELECT * FROM trades", inPq)?;
     disconnect(conn);
     closeDb(db);
@@ -221,7 +221,7 @@ def testNumInterop(): Result Void String = {
     assertTrue("seriesFromNd[2] == 4.5", approxEq(seriesGet(sBack, 2), 4.5, 1.0e-12))?;
 
     // 2. DataFrame -> dfColToNd, dfColsToMatrix, dfPivotToPanel
-    let csvPath = "/tmp/geisha_tabular_num_interop.csv";
+    let csvPath = "/tmp/sidra_tabular_num_interop.csv";
     let csvContent = "dt,sym,close,vol\n2026-01-01,BTC,100.0,10\n2026-01-01,ETH,10.0,20\n2026-01-02,BTC,110.0,15\n";
     let _ = writeFile(csvPath, csvContent)?;
     let df = readCsv(csvPath)?;
@@ -263,7 +263,7 @@ def testNumInterop(): Result Void String = {
 }
 
 def main(): Void = {
-    printLn("Running tabular.gsa test suite...");
+    printLn("Running tabular.sdr test suite...");
     match testSeriesStats() {
         Err(e) -> { eprintLn("FAIL: " + e); exit(1) },
         Ok(_) ->
@@ -272,7 +272,7 @@ def main(): Void = {
                 Ok(_) ->
                     match testNumInterop() {
                         Err(e) -> { eprintLn("FAIL: " + e); exit(1) },
-                        Ok(_) -> printLn("tabular.gsa: all tests passed!"),
+                        Ok(_) -> printLn("tabular.sdr: all tests passed!"),
                     },
             },
     }

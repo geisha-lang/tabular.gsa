@@ -1,0 +1,8 @@
+name = "tabular"
+version = "0.3.0"
+src_dir = "src"
+tests = ["tests/spec.sdr"]
+
+[deps]
+duckdb = { git = "github.com/sidra-lang/duckdb.sdr", version = "0.2.0" }
+num = { git = "github.com/sidra-lang/num.sdr", version = "0.3.0" }

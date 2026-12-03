@@ -36,6 +36,6 @@ pub def unique(): forall f. (Frame f) => () -> f -> f = (x) -> frameUnique(x)
 pub def readParquet(path: String): Result DataFrame String = dfReadParquet(path)
 pub def readCsv(path: String): Result DataFrame String = dfReadCsv(path)
 
-// ---- `num.gsa` interoperability ----
+// ---- `num.sdr` interoperability ----
 
 pub use tabular.matrix.{PanelMatrix, seriesToNd, seriesFromNd, dfColToNd, dfColsToMatrix, dfPivotToPanel}

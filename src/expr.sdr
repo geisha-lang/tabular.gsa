@@ -3,7 +3,7 @@
 use duckdb.dsl.{
     Expr, OrderItem,
     col, qcol, litInt, litInt64, litFloat, litStr, litBool, litNull, rawExpr,
-    eq, neq, lt, lte, gt, gte,
+    eq_, neq, lt, lte, gt, gte,
     and_, or_, not_, isNull, isNotNull, like, between, inStrs, inInt64s,
     add, sub, mul, div, neg,
     asCol, fnCall, sum, avg, min_, max_, stddev, median, countAll, countCol, countDistinct,

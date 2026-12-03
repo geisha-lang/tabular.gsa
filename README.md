@@ -1,12 +1,12 @@
-# tabular.gsa
+# tabular.sdr
 
-Polars-style unified tabular data toolkit for Geisha (`concept Frame` implemented for both `LazyFrame` and `DataFrame`, plus `Series` & `Expr`), powered by `duckdb.gsa`.
+Polars-style unified tabular data toolkit for Sidra (`concept Frame` implemented for both `LazyFrame` and `DataFrame`, plus `Series` & `Expr`), powered by `duckdb.sdr`.
 
 ## Unified `Frame` Concept
 
 Both `LazyFrame` and `DataFrame` implement `concept Frame`, so the exact same prefix-free pipeline verbs work on either:
 
-```geisha
+```sidra
 // Lazy pipeline (pushes predicates/projections into DuckDB)
 let df = scanParquet("trades.parquet")
     |> dropNulls(["qty"])
@@ -39,5 +39,5 @@ let top1 = df
 ## Test
 
 ```sh
-geisha test
+sidra test
 ```
