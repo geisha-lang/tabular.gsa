@@ -1,5 +1,5 @@
 // Zero-boilerplate bridge between `tabular` (`Series` / `DataFrame`) and
-// `num.gsa` (`NdArray Float`) (`tabular.num`).
+// `num.sdr` (`NdArray Float`) (`tabular.num`).
 //
 // Dependency direction: `tabular` -> `num` (strict DAG; `num` stays zero-dep).
 
